@@ -579,7 +579,7 @@ export default function MapCanvas({ workspace, onBack }: Props) {
               <div className="px-4 py-3 flex items-center gap-3" style={{ background: NODE_COLORS[previewNode.type] }}>
                 <span style={{ fontSize: 18 }}>{NODE_EMOJIS[previewNode.type]}</span>
                 <div className="min-w-0">
-                  <PHeading size="x-small" tag="h3" className="truncate" style={{ color: 'white' }}>
+                  <PHeading  tag="h3" className="truncate" style={{ color: 'white' }}>
                     {previewNode.title}
                   </PHeading>
                   <PText size="x-small" style={{ color: 'rgba(255,255,255,0.88)' }}>
