@@ -55,15 +55,20 @@ function CustomNode({ data, selected }: NodeProps) {
           {/* Header strip */}
           <div className="px-3 py-2 flex items-center gap-2 shrink-0" style={{ background: color }}>
             <span style={{ fontSize: 14 }}>{emoji}</span>
-            <PText size="x-small" style={{ color: 'white', fontWeight: 600, lineHeight: 1.2 }}>
-              {typLabel}
+            <PText size="x-small" style={{ color: 'white', fontWeight: 700, lineHeight: 1.2 }}>
+              {label}
             </PText>
           </div>
 
           {/* Body */}
           <div className="p-3 flex-1 overflow-hidden">
-            <div className="font-semibold text-sm mb-1 leading-tight" style={{ color: 'var(--pds-primary, #010205)' }}>
-              {label}
+            <div className="mb-1">
+              <span
+                className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
+                style={{ background: `${color}12`, color }}
+              >
+                {typLabel}
+              </span>
             </div>
             {content && (
               <div
