@@ -1,0 +1,87 @@
+@import 'tailwindcss';
+@import '@porsche-design-system/components-react/tailwindcss';
+
+/* Dark mode overrides for custom elements */
+html.dark {
+  --pds-primary: #FBFCFF;
+  --pds-background-base: #0E0E12;
+  --pds-background-surface: #212225;
+  --pds-background-shading: #1A1A1E;
+  --pds-contrast-low: #3A3A3E;
+  --pds-contrast-medium: #AFB0B3;
+  --pds-contrast-high: #DFE0E3;
+}
+
+html.light {
+  --pds-primary: #010205;
+  --pds-background-base: #FFF;
+  --pds-background-surface: #EEEFF2;
+  --pds-background-shading: #F5F6F9;
+  --pds-contrast-low: #D8D8DB;
+  --pds-contrast-medium: #6B6D70;
+  --pds-contrast-high: #535457;
+}
+
+/* ReactFlow dark mode */
+html.dark .react-flow__controls {
+  background: var(--pds-background-surface);
+  border: 1px solid var(--pds-contrast-low);
+}
+
+html.dark .react-flow__controls-button {
+  background: var(--pds-background-surface);
+  border-bottom: 1px solid var(--pds-contrast-low);
+  fill: var(--pds-contrast-medium);
+}
+
+html.dark .react-flow__controls-button:hover {
+  background: var(--pds-background-shading);
+}
+
+html.dark .react-flow__minimap {
+  background: var(--pds-background-surface) !important;
+}
+
+/* Range slider styling */
+input[type="range"] {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--pds-contrast-low);
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pds-primary);
+  cursor: pointer;
+  border: 2px solid var(--pds-background-surface);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pds-primary);
+  cursor: pointer;
+  border: 2px solid var(--pds-background-surface);
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+}
+
+/* Scrollbar */
+html.dark ::-webkit-scrollbar {
+  width: 6px;
+}
+html.dark ::-webkit-scrollbar-track {
+  background: var(--pds-background-base);
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: var(--pds-contrast-low);
+  border-radius: 3px;
+}
