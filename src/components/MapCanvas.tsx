@@ -14,6 +14,7 @@ import {
   type EdgeTypes,
   BackgroundVariant,
   Panel,
+  SelectionMode,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
@@ -24,9 +25,10 @@ import {
   PTag,
   PDivider,
   PButton,
+  PIcon,
 } from '@porsche-design-system/components-react';
 import type { Workspace, MapNode, MapEdge, EdgeNote, NodeType } from '../types';
-import { getNodes, getEdges, getEdgeNotes, updateNode, createEdge } from '../lib/api';
+import { getNodes, getEdges, getEdgeNotes, updateNode, createEdge, deleteNode, deleteEdge } from '../lib/api';
 import { useTheme } from '../lib/theme';
 import { NODE_COLORS, NODE_LABELS, NODE_EMOJIS, ALL_NODE_TYPES } from './nodeConfig';
 import CustomNode from './CustomNode';
@@ -115,51 +117,16 @@ export default function MapCanvas({ workspace, onBack }: Props) {
   const [edgePanel, setEdgePanel] = useState<{ open: boolean; edge: MapEdge | null }>({
     open: false, edge: null,
   });
-
-  const [previewNode, setPreviewNode] = useState<MapNode | null>(null);
-  const [previewVisible, setPreviewVisible] = useState(false);
+  const [nodePopup, setNodePopup] = useState<{ open: boolean; node: MapNode | null }>({
+    open: false, node: null,
+  });
 
   const connectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previewOpenTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previewCloseTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     loadAll();
-    return () => {
-      if (connectTimeoutRef.current) clearTimeout(connectTimeoutRef.current);
-      if (previewOpenTimeoutRef.current) clearTimeout(previewOpenTimeoutRef.current);
-      if (previewCloseTimeoutRef.current) clearTimeout(previewCloseTimeoutRef.current);
-    };
+    return () => { if (connectTimeoutRef.current) clearTimeout(connectTimeoutRef.current); };
   }, [workspace.id]);
-
-  function clearPreviewTimers() {
-    if (previewOpenTimeoutRef.current) {
-      clearTimeout(previewOpenTimeoutRef.current);
-      previewOpenTimeoutRef.current = null;
-    }
-    if (previewCloseTimeoutRef.current) {
-      clearTimeout(previewCloseTimeoutRef.current);
-      previewCloseTimeoutRef.current = null;
-    }
-  }
-
-  function openNodePreview(node: MapNode) {
-    clearPreviewTimers();
-    setPreviewNode(node);
-    previewOpenTimeoutRef.current = setTimeout(() => {
-      setPreviewVisible(true);
-      previewOpenTimeoutRef.current = null;
-    }, 16);
-  }
-
-  function closeNodePreview() {
-    clearPreviewTimers();
-    setPreviewVisible(false);
-    previewCloseTimeoutRef.current = setTimeout(() => {
-      setPreviewNode(null);
-      previewCloseTimeoutRef.current = null;
-    }, 180);
-  }
 
   useEffect(() => {
     setNodes((prev) => prev.map((n) => {
@@ -180,14 +147,6 @@ export default function MapCanvas({ workspace, onBack }: Props) {
     }));
   }, [timelineEnabled, timelineYear, showTimelineDetails, mapNodes]);
 
-  useEffect(() => {
-    if (!previewNode) return;
-    const next = mapNodes.find((n) => n.id === previewNode.id);
-    if (next && next !== previewNode) {
-      setPreviewNode(next);
-    }
-  }, [mapNodes, previewNode]);
-
   async function loadAll() {
     try {
       setLoading(true);
@@ -196,7 +155,7 @@ export default function MapCanvas({ workspace, onBack }: Props) {
       ]);
       setMapNodes(ns); setMapEdges(es); setEdgeNotes(ens);
       setNodes(ns.map((n) => toFlowNode(n, timelineYear, timelineEnabled)));
-      setEdges(es.map((e) => toFlowEdge(e, ens.filter((en) => en.edge_id === e.id).length, handleEdgeClick)));
+      setEdges(es.map((e) => toFlowEdge(e, ens.filter((en) => en.edge_id === e.id).length, handleEdgeClick, e.source_handle, e.target_handle)));
     } catch {
       setError('Veriler yüklenemedi.');
     } finally {
@@ -213,9 +172,9 @@ export default function MapCanvas({ workspace, onBack }: Props) {
     async (connection) => {
       if (!connection.source || !connection.target) return;
       try {
-        const created = await createEdge(workspace.id, connection.source, connection.target, '', 'relation');
+        const created = await createEdge(workspace.id, connection.source, connection.target, '', 'relation', connection.sourceHandle, connection.targetHandle);
         setMapEdges((prev) => [...prev, created]);
-        setEdges((prev) => addEdge(toFlowEdge(created, 0, handleEdgeClick, connection.sourceHandle, connection.targetHandle), prev));
+        setEdges((prev) => addEdge(toFlowEdge(created, 0, handleEdgeClick, created.source_handle, created.target_handle), prev));
         setEdgePanel({ open: true, edge: created });
       } catch {
         setError('Bağlantı oluşturulamadı.');
@@ -236,24 +195,60 @@ export default function MapCanvas({ workspace, onBack }: Props) {
     []
   );
 
-  const onNodeDragStart = useCallback(() => {
-    clearPreviewTimers();
-  }, []);
-
-  const onNodeClick = useCallback(
-    () => {
-      clearPreviewTimers();
+  const onSelectionDragStop = useCallback(
+    async (_event: React.MouseEvent, selectedNodes: Node[]) => {
+      for (const n of selectedNodes) {
+        try {
+          const w = n.width ?? 200;
+          const h = n.height ?? 120;
+          await updateNode(n.id, { pos_x: n.position.x, pos_y: n.position.y, width: w, height: h });
+          setMapNodes((prev) => prev.map((mn) => mn.id === n.id ? { ...mn, pos_x: n.position.x, pos_y: n.position.y, width: w, height: h } : mn));
+        } catch { /* non-critical */ }
+      }
     },
     []
   );
 
+  const onEdgesDelete = useCallback(
+    async (edgesToDelete: Edge[]) => {
+      for (const e of edgesToDelete) {
+        try {
+          await deleteEdge(e.id);
+        } catch { /* non-critical */ }
+      }
+      const ids = new Set(edgesToDelete.map((e) => e.id));
+      setMapEdges((prev) => prev.filter((e) => !ids.has(e.id)));
+      setEdgeNotes((prev) => prev.filter((n) => !ids.has(n.edge_id)));
+    },
+    []
+  );
+
+  const onNodesDelete = useCallback(
+    async (nodesToDelete: Node[]) => {
+      for (const n of nodesToDelete) {
+        try {
+          await deleteNode(n.id);
+        } catch { /* non-critical */ }
+      }
+      const ids = new Set(nodesToDelete.map((n) => n.id));
+      setMapNodes((prev) => prev.filter((n) => !ids.has(n.id)));
+      setMapEdges((prev) => prev.filter((e) => !ids.has(e.source_node_id) && !ids.has(e.target_node_id)));
+    },
+    []
+  );
+
+  const onEdgeDoubleClick = useCallback(
+    (_event: React.MouseEvent, edge: Edge) => {
+      const mapEdge = mapEdges.find((e) => e.id === edge.id);
+      if (mapEdge) setEdgePanel({ open: true, edge: mapEdge });
+    },
+    [mapEdges]
+  );
+
   const onNodeDoubleClick = useCallback(
     (_event: React.MouseEvent, node: Node) => {
-      clearPreviewTimers();
       const mapNode = mapNodes.find((n) => n.id === node.id);
-      if (mapNode) {
-        openNodePreview(mapNode);
-      }
+      if (mapNode) setNodePopup({ open: true, node: mapNode });
     },
     [mapNodes]
   );
@@ -266,7 +261,6 @@ export default function MapCanvas({ workspace, onBack }: Props) {
   function handleNodeUpdated(node: MapNode) {
     setMapNodes((prev) => prev.map((n) => (n.id === node.id ? node : n)));
     setNodes((prev) => prev.map((n) => n.id === node.id ? toFlowNode(node, timelineYear, timelineEnabled) : n));
-    setPreviewNode((prev) => (prev?.id === node.id ? node : prev));
   }
 
   function handleNodeDeleted(id: string) {
@@ -274,11 +268,6 @@ export default function MapCanvas({ workspace, onBack }: Props) {
     setNodes((prev) => prev.filter((n) => n.id !== id));
     setEdges((prev) => prev.filter((e) => e.source !== id && e.target !== id));
     setMapEdges((prev) => prev.filter((e) => e.source_node_id !== id && e.target_node_id !== id));
-    if (previewNode?.id === id) {
-      closeNodePreview();
-    } else {
-      setPreviewNode((prev) => (prev?.id === id ? null : prev));
-    }
   }
 
   function handleEdgeUpdated(edge: MapEdge) {
@@ -451,18 +440,24 @@ export default function MapCanvas({ workspace, onBack }: Props) {
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}
-          onNodeClick={onNodeClick}
-          onNodeDragStart={onNodeDragStart}
           onNodeDragStop={onNodeDragStop}
           onNodeDoubleClick={onNodeDoubleClick}
-          onPaneClick={closeNodePreview}
+          onEdgeDoubleClick={onEdgeDoubleClick}
+          onNodesDelete={onNodesDelete}
+          onEdgesDelete={onEdgesDelete}
+          onSelectionDragStop={onSelectionDragStop}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
           fitViewOptions={{ padding: 0.2 }}
           minZoom={0.2}
           maxZoom={2}
-          deleteKeyCode={null}
+          deleteKeyCode={['Backspace', 'Delete']}
+          selectionMode={SelectionMode.Partial}
+          multiSelectionKeyCode={['Control', 'Meta']}
+          selectionOnDrag={false}
+          panOnDrag
+          selectionKeyCode={['Control', 'Meta']}
           style={{ background: 'var(--pds-background-shading, #F5F6F9)' }}
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="var(--pds-contrast-low, #D8D8DB)" />
@@ -554,95 +549,6 @@ export default function MapCanvas({ workspace, onBack }: Props) {
             </div>
           </div>
         )}
-
-        {previewNode && (
-          <div
-            className="absolute inset-0 z-20 flex items-start justify-center px-4 pt-6 sm:pt-10 pointer-events-auto"
-            onClick={closeNodePreview}
-            style={{
-              background: previewVisible ? 'rgba(0, 0, 0, 0.10)' : 'rgba(0, 0, 0, 0)',
-              backdropFilter: previewVisible ? 'blur(4px)' : 'blur(0px)',
-              transition: 'background 180ms ease, backdrop-filter 180ms ease',
-            }}
-          >
-            <div
-              className="pointer-events-auto w-full max-w-md rounded-3xl border shadow-2xl overflow-hidden"
-              onClick={(event) => event.stopPropagation()}
-              style={{
-                borderColor: `${NODE_COLORS[previewNode.type]}40`,
-                background: 'var(--pds-background-surface, white)',
-                opacity: previewVisible ? 1 : 0,
-                transform: previewVisible ? 'translateY(0) scale(1)' : 'translateY(16px) scale(0.96)',
-                transition: 'opacity 180ms ease, transform 180ms ease, box-shadow 180ms ease',
-              }}
-            >
-              <div className="px-4 py-3 flex items-center gap-3" style={{ background: NODE_COLORS[previewNode.type] }}>
-                <span style={{ fontSize: 18 }}>{NODE_EMOJIS[previewNode.type]}</span>
-                <div className="min-w-0">
-                  <PHeading  tag="h3" className="truncate" style={{ color: 'white' }}>
-                    {previewNode.title}
-                  </PHeading>
-                  <PText size="x-small" style={{ color: 'rgba(255,255,255,0.88)' }}>
-                    {NODE_LABELS[previewNode.type]}
-                  </PText>
-                </div>
-              </div>
-
-              <div className="p-4 flex flex-col gap-3">
-                {previewNode.content ? (
-                  <PText size="small" style={{ whiteSpace: 'pre-wrap' }}>
-                    {previewNode.content}
-                  </PText>
-                ) : (
-                  <PText size="small" color="contrast-medium">
-                    Bu node için açıklama girilmemiş.
-                  </PText>
-                )}
-
-                {Object.entries(previewNode.metadata ?? {}).filter(([, value]) => value.trim()).length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <PText size="x-small" color="contrast-medium" className="font-semibold uppercase tracking-wide">
-                      Ek Bilgiler
-                    </PText>
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(previewNode.metadata)
-                        .filter(([, value]) => value.trim())
-                        .map(([key, value]) => (
-                          <PTag key={key} color="background-base">
-                            {key}: {value}
-                          </PTag>
-                        ))}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <PText size="x-small" color="contrast-medium">
-                    Tek tık önizleme, çift tık düzenleme
-                  </PText>
-                  <div className="flex gap-2">
-                    <PButton variant="secondary" onClick={closeNodePreview}>
-                      Kapat
-                    </PButton>
-                    <PButton
-                      onClick={() => {
-                        setNodePanel({
-                          open: true,
-                          node: previewNode,
-                          defaultType: previewNode.type,
-                          defaultPos: { x: previewNode.pos_x, y: previewNode.pos_y },
-                        });
-                        closeNodePreview();
-                      }}
-                    >
-                      Düzenle
-                    </PButton>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
       <NodePanel
@@ -670,6 +576,112 @@ export default function MapCanvas({ workspace, onBack }: Props) {
         onNoteUpdated={handleNoteUpdated}
         onNoteDeleted={handleNoteDeleted}
       />
+
+      {/* Node detail popup — blurred background */}
+      {nodePopup.open && nodePopup.node && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backdropFilter: 'blur(8px)', background: 'rgba(0,0,0,0.3)' }}
+          onClick={() => setNodePopup({ open: false, node: null })}
+        >
+          <div
+            className="bg-surface rounded-2xl shadow-2xl max-w-lg w-full max-h-[80vh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+            style={{ boxShadow: '0px 8px 40px rgba(0,0,0,0.25)' }}
+          >
+            {/* Popup header */}
+            <div className="px-6 py-4 border-b border-contrast-low flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span style={{ fontSize: 20 }}>{NODE_EMOJIS[nodePopup.node.type] ?? '📝'}</span>
+                <PHeading size="small" tag="h2" className="truncate">{nodePopup.node.title}</PHeading>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <PButton
+                  variant="secondary"
+                  icon="edit"
+                  onClick={() => {
+                    const n = nodePopup.node;
+                    if (!n) return;
+                    setNodePopup({ open: false, node: null });
+                    setNodePanel({ open: true, node: n, defaultType: n.type, defaultPos: { x: n.pos_x, y: n.pos_y } });
+                  }}
+                >
+                  <span className="hidden sm:inline">Düzenle</span>
+                </PButton>
+                <button
+                  className="p-1.5 rounded hover:bg-contrast-low"
+                  onClick={() => setNodePopup({ open: false, node: null })}
+                  title="Kapat"
+                >
+                  <PIcon name="close" color="inherit" />
+                </button>
+              </div>
+            </div>
+
+            {/* Popup body */}
+            <div className="px-6 py-4 overflow-y-auto flex-1 flex flex-col gap-3">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span
+                  className="text-xs font-medium px-2 py-0.5 rounded"
+                  style={{
+                    background: `${nodePopup.node.color || NODE_COLORS[nodePopup.node.type] || '#6B6D70'}15`,
+                    color: nodePopup.node.color || NODE_COLORS[nodePopup.node.type] || '#6B6D70',
+                  }}
+                >
+                  {NODE_LABELS[nodePopup.node.type] ?? nodePopup.node.type}
+                </span>
+                {(nodePopup.node.year_start || nodePopup.node.year_end) && (
+                  <PTag color="background-surface">
+                    {nodePopup.node.year_start ?? '?'}{nodePopup.node.year_end ? ` - ${nodePopup.node.year_end}` : ''}
+                  </PTag>
+                )}
+              </div>
+
+              {nodePopup.node.content ? (
+                <PText>{nodePopup.node.content}</PText>
+              ) : (
+                <PText color="contrast-medium">Bu node'da içerik yok.</PText>
+              )}
+
+              {/* Connected edges and their notes */}
+              {(() => {
+                const connectedEdges = mapEdges.filter(
+                  (e) => e.source_node_id === nodePopup.node!.id || e.target_node_id === nodePopup.node!.id
+                );
+                const connectedNotes = edgeNotes.filter((n) =>
+                  connectedEdges.some((e) => e.id === n.edge_id)
+                );
+                if (connectedEdges.length === 0 && connectedNotes.length === 0) return null;
+                return (
+                  <>
+                    <PDivider />
+                    <PHeading size="small" tag="h3">Bağlantılar ve Notlar</PHeading>
+                    {connectedEdges.map((e) => {
+                      const otherNodeId = e.source_node_id === nodePopup.node!.id ? e.target_node_id : e.source_node_id;
+                      const otherNode = mapNodes.find((n) => n.id === otherNodeId);
+                      const notes = connectedNotes.filter((n) => n.edge_id === e.id);
+                      return (
+                        <div key={e.id} className="rounded-lg border border-contrast-low p-3 flex flex-col gap-1">
+                          <div className="flex items-center gap-2">
+                            <PIcon name="arrow-right" color="inherit" style={{ width: 14, height: 14 } as React.CSSProperties} />
+                            <span className="text-sm font-medium">{otherNode?.title ?? '?'}</span>
+                            {e.label && <PTag color="background-surface">{e.label}</PTag>}
+                          </div>
+                          {notes.map((n) => (
+                            <div key={n.id} className="text-xs pl-5" style={{ color: 'var(--pds-contrast-medium, #6B6D70)' }}>
+                              {n.content}
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -3,10 +3,18 @@ import {
   BaseEdge,
   EdgeLabelRenderer,
   getBezierPath,
+  Position,
   type EdgeProps,
 } from '@xyflow/react';
 import { EDGE_COLORS } from './nodeConfig';
 import type { EdgeType } from '../types';
+
+const handleToPosition: Record<string, Position> = {
+  sl: Position.Left,
+  sr: Position.Right,
+  sb: Position.Bottom,
+  tt: Position.Top,
+};
 
 function CustomEdge({
   id,
@@ -14,11 +22,14 @@ function CustomEdge({
   sourceY,
   targetX,
   targetY,
-  sourcePosition,
-  targetPosition,
+  sourceHandleId,
+  targetHandleId,
   data,
   selected,
 }: EdgeProps) {
+  const sourcePosition: Position = handleToPosition[sourceHandleId ?? ''] ?? Position.Bottom;
+  const targetPosition: Position = handleToPosition[targetHandleId ?? ''] ?? Position.Top;
+
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -34,7 +45,6 @@ function CustomEdge({
   const noteCount = d?.noteCount as number | undefined;
   const onEdgeClick = d?.onEdgeClick as ((id: string) => void) | undefined;
   const color = EDGE_COLORS[edgeType] ?? '#6B6D70';
-  const labelText = label?.trim() || 'Bağlantı';
 
   const strokeDasharray =
     edgeType === 'conflict' ? '6 3' : edgeType === 'timeline' ? '2 2' : undefined;
@@ -50,39 +60,40 @@ function CustomEdge({
           strokeDasharray,
         }}
       />
-      <EdgeLabelRenderer>
-        <div
-          style={{
-            position: 'absolute',
-            transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
-            pointerEvents: 'all',
-            cursor: 'pointer',
-          }}
-          onClick={() => onEdgeClick?.(id)}
-        >
+      {(label || (noteCount && noteCount > 0)) && (
+        <EdgeLabelRenderer>
           <div
-            className="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
             style={{
-              background: 'var(--pds-background-surface, white)',
-              border: `1.5px solid ${color}`,
-              color: color,
-              boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
-              whiteSpace: 'nowrap',
-              opacity: label ? 1 : 0.9,
+              position: 'absolute',
+              transform: `translate(-50%, -50%) translate(${labelX}px,${labelY}px)`,
+              pointerEvents: 'all',
+              cursor: 'pointer',
             }}
+            onClick={() => onEdgeClick?.(id)}
           >
-            <span>{labelText}</span>
-            {noteCount && noteCount > 0 ? (
-              <span
-                className="rounded-full px-1.5 text-white"
-                style={{ background: color, fontSize: 10 }}
-              >
-                {noteCount}
-              </span>
-            ) : null}
+            <div
+              className="flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
+              style={{
+                background: 'var(--pds-background-surface, white)',
+                border: `1.5px solid ${color}`,
+                color: color,
+                boxShadow: '0 2px 6px rgba(0,0,0,0.12)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label && <span>{label}</span>}
+              {noteCount && noteCount > 0 ? (
+                <span
+                  className="rounded-full px-1.5 text-white"
+                  style={{ background: color, fontSize: 10 }}
+                >
+                  {noteCount}
+                </span>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </EdgeLabelRenderer>
+        </EdgeLabelRenderer>
+      )}
     </>
   );
 }

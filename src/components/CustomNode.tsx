@@ -52,27 +52,25 @@ function CustomNode({ data, selected }: NodeProps) {
             transition: 'box-shadow 0.2s ease, border-color 0.2s ease',
           }}
         >
-          {/* Header strip */}
+          {/* Header strip — shows node title prominently */}
           <div className="px-3 py-2 flex items-center gap-2 shrink-0" style={{ background: color }}>
-            <span style={{ fontSize: 14 }}>{emoji}</span>
-            <PText size="x-small" style={{ color: 'white', fontWeight: 700, lineHeight: 1.2 }}>
+            <span style={{ fontSize: 16 }}>{emoji}</span>
+            <PText size="x-small" style={{ color: 'white', fontWeight: 700, lineHeight: 1.2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {label}
             </PText>
           </div>
 
           {/* Body */}
-          <div className="p-3 flex-1 overflow-hidden">
-            <div className="mb-1">
-              <span
-                className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                style={{ background: `${color}12`, color }}
-              >
-                {typLabel}
-              </span>
-            </div>
+          <div className="p-3 flex-1 overflow-hidden flex flex-col gap-1">
+            <span
+              className="text-xs font-medium px-1.5 py-0.5 rounded shrink-0 self-start"
+              style={{ background: `${color}15`, color: color }}
+            >
+              {typLabel}
+            </span>
             {content && (
               <div
-                className="text-xs leading-relaxed overflow-hidden"
+                className="text-xs leading-relaxed overflow-hidden mt-1"
                 style={{
                   color: 'var(--pds-contrast-medium, #6B6D70)',
                   display: '-webkit-box',

@@ -130,7 +130,9 @@ export async function createEdge(
   sourceNodeId: string,
   targetNodeId: string,
   label: string,
-  edgeType: EdgeType
+  edgeType: EdgeType,
+  sourceHandle?: string | null,
+  targetHandle?: string | null,
 ): Promise<MapEdge> {
   const { data, error } = await supabase
     .from('edges')
@@ -140,6 +142,8 @@ export async function createEdge(
       target_node_id: targetNodeId,
       label,
       edge_type: edgeType,
+      source_handle: sourceHandle ?? null,
+      target_handle: targetHandle ?? 'tt',
     })
     .select()
     .single();
